@@ -205,3 +205,31 @@ test('the Host hook excludes unrelated question services and plan review', async
   assert.equal(notes.length, 0);
   dispose();
 });
+
+test('DSH 0.4 native timed and blocking deadlines are never intercepted', async () => {
+  const hooks = {};
+  const notes = [];
+  const a = { ...agent(notes), id: 'session-one' };
+  const ctx = { on(name, cb) { hooks[name] = cb; return () => { delete hooks[name]; }; },
+    logger: { info() {}, warn() {} } };
+  const dispose = registerQuestionTimeout(ctx, config());
+  const expected = { answers: [{ id: 'q', selected: ['B'] }] };
+  const nativeRequests = [
+    { wait: { callId: 'call-one' } },
+    { wait: { callId: 'call-two', timed: true } },
+    { timeout: { id: 'deadline-one' } },
+  ];
+  for (const native of nativeRequests) {
+    let forwarded = false;
+    const req = { agent: a, questions: [question], ...native };
+    const result = await hooks['tools/execute']({ name: 'ask_user_question', agent: a },
+      () => hooks['user-questions/request'](req, () => {
+        forwarded = true;
+        return expected;
+      }));
+    assert.equal(result, expected);
+    assert.equal(forwarded, true);
+  }
+  assert.equal(notes.length, 0);
+  dispose();
+});

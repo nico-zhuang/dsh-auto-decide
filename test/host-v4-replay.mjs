@@ -1,4 +1,4 @@
-// DSH 0.2.1-rc.2 integration gate; invoked by test:release with isolated Host
+// DSH 0.4.0-rc.1 integration gate; invoked by test:release with isolated Host
 // dependencies. Creates only synthetic sessions under the OS temporary directory.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -10,11 +10,13 @@ import { autoAnswer } from '../runtime.js';
 
 const deps = process.env.DSH_HOST_DEPS;
 if (!deps || !isAbsolute(deps)) {
-  throw new Error('Set DSH_HOST_DEPS to an isolated node_modules directory with @deepseek-ai/cordis, dsh-session and dsh-session-persistence-jsonl at DSH 0.2.1-rc.2');
+  throw new Error('Set DSH_HOST_DEPS to an isolated node_modules directory with Cordis and DSH 0.4.0-rc.1 session, store, data and JSONL persistence packages');
 }
 const load = name => import(pathToFileURL(join(deps, name, 'lib/index.js')).href);
 const { Context } = await load('@deepseek-ai/cordis');
-const { Session, SESSION_FORMAT_VERSION } = await load('@deepseek-ai/dsh-session');
+const { buildSessionHeader, SESSION_FORMAT_VERSION } = await load('@deepseek-ai/dsh-session');
+const { Session } = await load('@deepseek-ai/dsh-session-store');
+const PersistedSessionData = (await load('@deepseek-ai/dsh-session-data-persisted')).default;
 const Jsonl = await load('@deepseek-ai/dsh-session-persistence-jsonl');
 
 const nope = Object.assign(new Error('No UI provider'), { code: 'NO_PROVIDER' });
@@ -49,31 +51,35 @@ const root = await mkdtemp(join(tmpdir(), 'dsh-auto-decide-v4-'));
 try {
   const writer = new Context();
   try {
+    await writer.plugin(PersistedSessionData);
     await writer.plugin(Jsonl, { root, compression: 'zstd' });
     for (const { id, message } of emitted) {
-      const session = Session.create(id);
-      const event = session.append('user/message', message, { surfaceOp: 'append' });
-      const handle = await writer.sessionPersistence.create(session.header);
-      try { await handle.append([event]); await handle.flush(); }
-      finally { await handle.close(); }
+      const data = await writer.sessionData.create(buildSessionHeader(id));
+      try {
+        const session = Session.fromData(data, { mode: 'create' });
+        session.append('user/message', message, { surfaceOp: 'append' });
+        await data.flush();
+      } finally { await data.close(); }
     }
   } finally { await writer.fiber.dispose(); }
 
-  // A new backend has no cached history: strict V4 restores both exact messages
-  // emitted by the plugin rather than hand-built substitutes.
+  // A new backend has no cached history. DSH 0.4 restore appends its durable
+  // end-seed marker, so reopen writable and flush that production marker even
+  // though this gate only checks the exact messages emitted by the plugin.
   const reader = new Context();
   try {
+    await reader.plugin(PersistedSessionData);
     await reader.plugin(Jsonl, { root, compression: 'zstd' });
     for (const { id, message, mode } of emitted) {
-      const handle = await reader.sessionPersistence.open(id, 'read');
+      const data = await reader.sessionData.open(id, { mode: 'write' });
       try {
-        const { events, eventState } = await handle.read();
-        const restored = Session.fromRestore(id, events, handle.header, 0, eventState);
+        const restored = Session.fromData(data, { mode: 'restore' });
         assert.equal(SESSION_FORMAT_VERSION, 4);
-        assert.equal(handle.header.version, 4);
+        assert.equal(restored.header.version, 4);
         assert.deepEqual(restored.deriveMessages(), [message]);
+        await data.flush();
         console.log(`PASS DSH V4 zstd cold replay of actual ${mode} injection`);
-      } finally { await handle.close(); }
+      } finally { await data.close(); }
     }
   } finally { await reader.fiber.dispose(); }
 } finally {

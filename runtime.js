@@ -111,7 +111,11 @@ export function registerQuestionTimeout(ctx, config) {
   }, { global: true, prepend: true }));
   stops.push(ctx.on('user-questions/request', (request, next) => {
     const scope = activeTool.getStore();
-    if (!scope || !request.agent || scope.agent !== request.agent || request.questions?.some(q => q.intent !== undefined || q.detail !== undefined)) return next();
+    if (!scope || !request.agent || scope.agent !== request.agent) return next();
+    // DSH 0.4 native timed and blocking deadlines own their wait/pending
+    // semantics. Only legacy ordinary questions without either belong here.
+    if (request.wait !== undefined || request.timeout !== undefined) return next();
+    if (request.questions?.some(q => q.intent !== undefined || q.detail !== undefined)) return next();
     let settings;
     try { settings = settingsOf(config); } catch (error) {
       try { ctx.logger.warn(`[question-timeout] invalid configuration: ${String(error)}`); } catch { /* preserve the human flow */ }

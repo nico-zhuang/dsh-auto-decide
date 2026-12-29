@@ -11,8 +11,10 @@
 在 DSH「插件 → 添加插件」安装固定版本：
 
 ```text
-github:nico-zhuang/dsh-auto-decide#v0.2.3
+github:nico-zhuang/dsh-auto-decide#v0.3.0
 ```
+
+需要 DSH `^0.4.0-rc.1`；本版以 DSH 0.4.0-rc.1 实测。
 
 然后到「插件 → 已安装插件 → dsh-auto-decide → 组件配置」核对开关、适用会话、等待秒数和到时处理方式。**新安装默认已开启、所有会话、120 秒后跳过**；如果要选择推荐项，需自己切换到推荐模式。可设置 1–3600 秒。
 
@@ -31,14 +33,13 @@ github:nico-zhuang/dsh-auto-decide#v0.2.3
 
 名单按稳定会话 ID 保存，可按标题或 ID 搜索并选择已归档会话。不在范围内的普通提问走原本的人工流程。真人抢先回答优先；插件停用或等待中改配置，不会继续使用旧设置自动作答。
 
-## v0.2.3 更新
+## v0.3.0 更新
 
-<img src="docs/images/v0.2.3.png" alt="v0.2.3 设置摘要已开启已暂停示意图以及真实压缩会话重开测试流程" width="960">
+1. **适配 DSH 0.4.0-rc.1**：声明 `engines.dsh: ^0.4.0-rc.1`。设置页改用 0.4 注入的会话与工作区标准 hooks，不再调用已移除的 `ctx.sessions.list` 和 `ctx.workspaces.list`；会话目录未就绪时仍停用名单编辑。
+2. **不接管原生 timed 提问**：DSH 0.4 的 `ask_user_question` 可启用原生 `timed` 模式。带 `wait` 的 timed 请求（包括 `timeout: -1` 的无限等待）以及带 Host `timeout` 的阻塞截止，都由 DSH 原生流程管理，本插件直接放行；只处理没有这些等待信息的 legacy 普通提问。原生 `pending` 表示问题仍可回答，不是跳过或同意。
+3. **发布检查升级到 0.4**：`npm run test:release` 改为隔离安装 DSH 0.4.0-rc.1 的 Cordis 4.3.0、Session Store、Persisted Session Data 与 JSONL/Zstd 后端，再写入并冷重开“跳过”和“选推荐项”两条实际自动消息。
 
-1. **当前状态更清楚**：插件设置摘要显示“已开启／已暂停”；已开启但选中的会话名单为空时显示“未覆盖任何会话”。这里的“已暂停”指**插件总开关关闭**，不是单题暂停按钮。
-2. **发版前多一道重开检查**：`npm run test:release` 除了单元测试，还用真实 DSH 0.2.1-rc.2 V4/Zstd 会话格式测试“跳过”和“选推荐项”两种自动结果：写入、关闭，再由新实例严格读取。
-
-**自动回答规则与 v0.2.2 相同。** 没有加入提问卡片倒计时、单题暂停／继续或“这题我自己答”按钮。[查看 v0.2.3 发布说明](https://github.com/nico-zhuang/dsh-auto-decide/releases/tag/v0.2.3)。
+**默认规则与 v0.2.3 相同。** 默认已开启、所有会话、120 秒后跳过；推荐模式仍只处理严格的展示类单选题。没有加入提问卡片倒计时、单题暂停／继续或“这题我自己答”按钮。[查看 v0.2.3 发布说明](https://github.com/nico-zhuang/dsh-auto-decide/releases/tag/v0.2.3)。
 
 ## 安全边界与旧会话
 
@@ -49,9 +50,9 @@ github:nico-zhuang/dsh-auto-decide#v0.2.3
 <details>
 <summary>安装补充、技术细节与本地测试</summary>
 
-桌面内置 CLI 可用 `dsh plugin --profile desktop add 'github:nico-zhuang/dsh-auto-decide#v0.2.3'` 原位更新并固定标签。若安装器要求重启，须重启桌面宿主；不手工编辑 profile 或应用包。回滚使用 DSH 插件管理器停用或卸载。
+桌面内置 CLI 可用 `dsh plugin --profile desktop add 'github:nico-zhuang/dsh-auto-decide#v0.3.0'` 原位更新并固定标签。若安装器要求重启，须重启桌面宿主；不手工编辑 profile 或应用包。回滚使用 DSH 插件管理器停用或卸载。
 
-配置由 DSH Config Forms 持久化。推荐只在题干和唯一推荐选项都明确涉及展示／外观／格式／语言时匹配；多选、陌生领域、缺失或重复的 `(Recommended)`、敏感操作表述均回退跳过。与 DSH 自带 `timed` 提问不同，本插件的等待计时由 Host 独立运行，原生问题卡片上的计时或“慢慢回答”不会控制它。
+配置由 DSH Config Forms 持久化。推荐只在题干和唯一推荐选项都明确涉及展示／外观／格式／语言时匹配；多选、陌生领域、缺失或重复的 `(Recommended)`、敏感操作表述均回退跳过。若要让模型超时后继续而问题仍可稍后回答，请使用 DSH 0.4 自带的 `tool-ask-user` `mode: timed`；本插件会放行这种原生请求，不会替它决定跳过或选推荐。本插件的等待计时只用于没有原生等待信息的 legacy 普通提问，此时 Host 独立计时，原生问题卡片上的“慢慢回答”不会控制它。
 
 在 Node 24 环境中运行发布前检查：
 
@@ -60,6 +61,6 @@ npm install --ignore-scripts --no-audit --no-fund --no-package-lock
 npm run test:release
 ```
 
-检查包含语法、单元测试和真实 V4/Zstd 会话冷重载；隔离依赖与合成测试数据放在系统临时目录，不接触真实会话。发布者须在打标签前亲自确认命令成功；**仓库目前没有 GitHub 自动 CI 门禁**。
+检查包含语法、单元测试和 DSH 0.4.0-rc.1 下的真实 V4/Zstd 会话冷重载；隔离依赖与合成测试数据放在系统临时目录，不接触真实会话。发布者须在打标签前亲自确认命令成功；**仓库目前没有 GitHub 自动 CI 门禁**。
 
 </details>

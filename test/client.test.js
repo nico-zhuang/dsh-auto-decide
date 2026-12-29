@@ -24,31 +24,38 @@ test('browser bundle declares its slot and mounts a settings panel without a sec
     useEffect: () => {},
   };
   const client = moduleFactory.factory(name => { assert.equal(name, 'react'); return React; });
-  assert.deepEqual(Array.from(client.inject), ['slots', 'configForms', 'sessions', 'workspaces', 'locale']);
+  assert.deepEqual(Array.from(client.inject), ['slots', 'configForms', 'locale']);
   let configuredIds = ['session-one'];
   let enabled = true;
   let formStatus = 'ready';
   const form = { getSnapshot: () => ({ status: formStatus, writable: true, value: { enabled, mode: 'skip', timeoutSeconds: 120,
     scopeMode: 'allowlist', sessionIds: configuredIds } }),
     subscribe() { return () => {}; }, set: async () => true };
-  const sessions = { list: { getSnapshot: () => ({ phase: 'ready', ids: ['session-one', 'session-two'], byId: {
+  const sessionSnapshot = { phase: 'ready', ids: ['session-one', 'session-two'], byId: {
     'session-one': { id: 'session-one', displayTitle: '主项目' },
     'session-two': { id: 'session-two', displayTitle: '其他项目' },
-  } }), subscribe() { return () => {}; } } };
-  const workspaces = { list: { getSnapshot: () => ({ phase: 'ready', archivedSessionIds: [] }), subscribe() { return () => {}; } } };
+  } };
+  const workspaceSnapshot = { phase: 'ready', archivedSessionIds: [] };
+  let sessionHookCalls = 0;
+  let workspaceHookCalls = 0;
   let activeLocale = 'zh';
   let localeSubscriptions = 0;
   let dictionary;
   const locale = { getSnapshot: () => ({ active: activeLocale, revision: activeLocale === 'zh' ? 1 : 2 }),
     subscribe: () => { localeSubscriptions++; return () => {}; }, register: (ns, values) => { assert.equal(ns, 'dshAutoDecide'); dictionary = values; return () => {}; },
     bind: ns => { assert.equal(ns, 'dshAutoDecide'); return key => dictionary[activeLocale][key] ?? key; } };
-  const ctx = { sessions, workspaces, locale, configForms: { get: name => { assert.equal(name, 'dsh-auto-decide'); return form; }, whileServed: (names, cb) => cb() },
+  const ctx = { locale, configForms: { get: name => { assert.equal(name, 'dsh-auto-decide'); return form; }, whileServed: (names, cb) => cb() },
     slots: { inject(name, cb) { assert.equal(name, 'plugins.row.config'); cb(); }, register(details, component) { registration = details; panel = component; } },
     effect(cb) { cb(); } };
   client.apply(ctx);
   assert.equal(registration.key, 'dsh-auto-decide#dsh-auto-decide');
   assert.deepEqual(Object.keys(dictionary.zh).sort(), Object.keys(dictionary.en).sort());
-  const summary = () => { stateIndex = 0; return panel({ view: 'summary' }).children.join(''); };
+  const renderPanel = view => panel({
+    view,
+    useSessions(selector) { sessionHookCalls++; return selector(sessionSnapshot); },
+    useWorkspaces(selector) { workspaceHookCalls++; return selector(workspaceSnapshot); },
+  });
+  const summary = () => { stateIndex = 0; return renderPanel('summary').children.join(''); };
   assert.equal(summary(), '普通提问 · 已开启 · 仅选中会话 · 120 秒 · 跳过');
   formStatus = 'loading';
   assert.equal(summary(), '普通提问 · 配置状态: loading');
@@ -61,8 +68,10 @@ test('browser bundle declares its slot and mounts a settings panel without a sec
   configuredIds = ['session-one'];
   state.length = 0;
   stateIndex = 0;
-  const element = panel({ view: 'page' });
+  const element = renderPanel('page');
   assert.ok(localeSubscriptions > 0);
+  assert.ok(sessionHookCalls > 0);
+  assert.ok(workspaceHookCalls > 0);
   assert.equal(element.tag, 'section');
   const all = node => Array.isArray(node) ? node.flatMap(all)
     : node && typeof node === 'object' && 'tag' in node ? [node, ...node.children.flatMap(all)] : [];
@@ -80,7 +89,7 @@ test('browser bundle declares its slot and mounts a settings panel without a sec
   assert.equal(scoped.find(item => item.props.value === 'session-two').props.checked, false);
   scoped.find(item => item.props.value === 'session-two').props.onChange({ target: { checked: true } });
   stateIndex = 0;
-  const selected = all(panel({ view: 'page' }));
+  const selected = all(renderPanel('page'));
   assert.equal(selected.find(item => item.tag === 'input' && item.props.value === 'session-two').props.checked, true);
   const saveList = selected.find(item => item.tag === 'button' && item.children.includes('保存名单'));
   assert.equal(saveList.props.disabled, false);
@@ -92,23 +101,23 @@ test('browser bundle declares its slot and mounts a settings panel without a sec
     assert.deepEqual(Array.from(saved[0][1]), ['session-one', 'session-two']);
     selected.find(item => item.tag === 'input' && item.props.type === 'search').props.onChange({ target: { value: '其他项目' } });
     stateIndex = 0;
-    const searched = all(panel({ view: 'page' })).filter(item => item.tag === 'input' && item.props.value?.startsWith('session-'));
+    const searched = all(renderPanel('page')).filter(item => item.tag === 'input' && item.props.value?.startsWith('session-'));
     assert.deepEqual(searched.map(item => item.props.value), ['session-two']);
     configuredIds = Array.from({ length: 122 }, (_, index) => `session-missing-${index}`);
     state.length = 0;
     stateIndex = 0;
-    const firstPage = all(panel({ view: 'page' }));
+    const firstPage = all(renderPanel('page'));
     const missingInputs = firstPage.filter(item => item.tag === 'input' && item.props.value?.startsWith('session-missing-'));
     assert.equal(missingInputs.length, 120);
     const nextPage = firstPage.find(item => item.tag === 'button' && item.children.includes('下一页'));
     assert.ok(nextPage);
     nextPage.props.onClick();
     stateIndex = 0;
-    const secondPage = all(panel({ view: 'page' }));
+    const secondPage = all(renderPanel('page'));
     assert.ok(secondPage.some(item => item.tag === 'input' && item.props.value === 'session-missing-121'));
     secondPage.find(item => item.tag === 'input' && item.props.type === 'search').props.onChange({ target: { value: 'session-missing-121' } });
     stateIndex = 0;
-    const searchedMissing = all(panel({ view: 'page' })).filter(item => item.tag === 'input' && item.props.type === 'checkbox' && item.props.value?.startsWith('session-missing-'));
+    const searchedMissing = all(renderPanel('page')).filter(item => item.tag === 'input' && item.props.type === 'checkbox' && item.props.value?.startsWith('session-missing-'));
     assert.deepEqual(searchedMissing.map(item => item.props.value), ['session-missing-121']);
     form.set = async () => false;
     await saveList.props.onClick();
@@ -121,7 +130,7 @@ test('browser bundle declares its slot and mounts a settings panel without a sec
     configuredIds = [];
     assert.equal(summary(), 'Ordinary questions · On · Selected only · No sessions covered');
     stateIndex = 0;
-    const english = panel({ view: 'page' });
+    const english = renderPanel('page');
     assert.match(text(english), /Sessions/);
     assert.match(text(english), /After timeout/);
     assert.match(text(english), /Could not save/);

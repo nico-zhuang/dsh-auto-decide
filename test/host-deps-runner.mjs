@@ -1,4 +1,4 @@
-// Install pinned DSH Host packages outside the checkout and the user's profile.
+// Install pinned DSH 0.4 Host packages outside the checkout and the user's profile.
 // Any install or V4 replay failure is a failing release gate.
 import { spawn } from 'node:child_process';
 import { mkdtemp, realpath, rm } from 'node:fs/promises';
@@ -7,9 +7,11 @@ import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const host = [
-  '@deepseek-ai/cordis@4.0.5',
-  '@deepseek-ai/dsh-session@0.2.1-rc.2',
-  '@deepseek-ai/dsh-session-persistence-jsonl@0.2.1-rc.2',
+  '@deepseek-ai/cordis@4.3.0',
+  '@deepseek-ai/dsh-session@0.4.0-rc.1',
+  '@deepseek-ai/dsh-session-store@0.4.0-rc.1',
+  '@deepseek-ai/dsh-session-data-persisted@0.4.0-rc.1',
+  '@deepseek-ai/dsh-session-persistence-jsonl@0.4.0-rc.1',
 ];
 const run = (command, args, env = process.env) => new Promise((resolve, reject) => {
   const child = spawn(command, args, { stdio: 'inherit', env });

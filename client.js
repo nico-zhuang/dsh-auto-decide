@@ -47,15 +47,14 @@ window.__ModuleLoader__.load({
       control: { boxSizing: 'border-box', minHeight: 38, width: '100%', maxWidth: '100%', padding: '7px 10px', borderRadius: 'var(--dsw-radius-sm, 8px)', border: '1px solid var(--dsw-alias-border-l3)', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', font: 'inherit' },
       button: { minHeight: 38, padding: '6px 12px', borderRadius: 'var(--dsw-radius-sm, 8px)', border: '1px solid var(--dsw-alias-border-l3)', background: 'var(--dsw-alias-bg-layer-1)', color: 'var(--dsw-alias-label-primary)', font: 'inherit', cursor: 'pointer' },
     };
+    const selectSnapshot = value => value;
     return {
-      inject: ['slots', 'configForms', 'sessions', 'workspaces', 'locale'],
+      inject: ['slots', 'configForms', 'locale'],
       apply(ctx) {
         const form = ctx.configForms.get('dsh-auto-decide');
-        const sessionsStore = ctx.sessions.list;
-        const workspacesStore = ctx.workspaces.list;
         const t = ctx.locale.bind(ns);
         ctx.effect(() => ctx.locale.register(ns, messages), 'dsh-auto-decide: translations');
-        function QuestionTimeoutSettings({ view }) {
+        function QuestionTimeoutSettings({ view, useSessions, useWorkspaces }) {
           const snapshot = React.useSyncExternalStore(
             React.useCallback(listener => form.subscribe(listener), []),
             React.useCallback(() => form.getSnapshot(), []),
@@ -64,14 +63,10 @@ window.__ModuleLoader__.load({
             React.useCallback(listener => ctx.locale.subscribe(listener), []),
             React.useCallback(() => ctx.locale.getSnapshot(), []),
           );
-          const sessionSnapshot = React.useSyncExternalStore(
-            React.useCallback(listener => sessionsStore.subscribe(listener), []),
-            React.useCallback(() => sessionsStore.getSnapshot(), []),
-          );
-          const workspaceSnapshot = React.useSyncExternalStore(
-            React.useCallback(listener => workspacesStore.subscribe(listener), []),
-            React.useCallback(() => workspacesStore.getSnapshot(), []),
-          );
+          // DSH 0.4 injects selector hooks over its Session and Workspace
+          // controllers; the old ctx.sessions.list/workspaces.list stores are gone.
+          const sessionSnapshot = useSessions(selectSnapshot);
+          const workspaceSnapshot = useWorkspaces(selectSnapshot);
           const values = snapshot.value || {};
           const savedIds = Array.isArray(values.sessionIds) ? values.sessionIds : [];
           const savedKey = JSON.stringify(savedIds);
